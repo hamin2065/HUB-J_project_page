@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditing the Judge | HUB-J</title>
+<meta name="description" content="How HUB-J uses human preferences to discover, quantify, and mitigate biases in LLM judges.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #1f2430;
+  --muted: #4d5361;
+  --night: #171b26;
+  --canvas: #faf8f4;
+  --paper: #fff;
+  --wash: #f2f3f5;
+  --line: #dcdee3;
+  --accent: #2a3246;
+  --accent-soft: #e9ecf1;
+  --discovery: #b13a3a;
+  --quantification: #2456a2;
+  --mitigation: #5b46b8;
+  --body: "Lato", system-ui, sans-serif;
+  --display: "Lato", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 1.0625rem/1.7 var(--body); }
+a { color: var(--accent); text-underline-offset: .17em; }
+a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.skip-link { position: absolute; z-index: 5; top: .75rem; left: .75rem; padding: .65rem 1rem; background: #fff; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+.wrap { width: min(1120px, calc(100% - 3rem)); margin-inline: auto; }
+h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+h1, h2, h3, h4, p, figure { margin: 0; }
+h2 { font-size: clamp(2rem, 3.8vw, 3.25rem); font-weight: 700; line-height: 1.08; letter-spacing: -.02em; margin-bottom: .85rem; }
+h3 { font-size: clamp(1.65rem, 3vw, 2.45rem); }
+h4 { font-size: clamp(1.16rem, 2vw, 1.35rem); }
+p + p { margin-top: .9rem; }
+[id] { scroll-margin-top: 5.2rem; }
+.hero {
+  border-top: 4px solid var(--accent);
+  background:
+    radial-gradient(ellipse at 50% 6%, #eceef2, transparent 66%),
+    linear-gradient(180deg, #fbf8f5, var(--canvas));
+}
+.masthead { border-bottom: 1px solid var(--line); background: var(--paper); }
+.masthead .wrap { display: flex; align-items: center; justify-content: space-between; gap: clamp(.75rem, 3vw, 2rem); padding-block: clamp(.6rem, 1.4vw, .95rem); }
+.masthead-labs { display: flex; align-items: center; gap: clamp(.8rem, 2.6vw, 1.9rem); min-width: 0; }
+.masthead a { display: block; flex: 0 0 auto; }
+.masthead img { display: block; width: auto; }
+.lab-logo img { height: clamp(1.45rem, 3.6vw, 3rem); }
+.ms-logo img { height: clamp(1.15rem, 2.9vw, 2.4rem); }
+.venue img { height: clamp(2.1rem, 5vw, 3.9rem); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: clamp(1.5rem, 2.5vw, 2.25rem); padding-block: clamp(2.25rem, 5vw, 4.5rem); }
+.hero-title {
+  color: var(--night);
+  font: 900 clamp(3rem, 7vw + .5rem, 6.25rem)/1.08 var(--display);
+  letter-spacing: -.02em;
+  text-align: center;
+}
+.hero-title-accent { display: inline-block; color: #5d6679; }
+.hero-subtitle {
+  display: block;
+  max-width: 43ch;
+  margin: clamp(.75rem, 1.8vw, 1.35rem) auto 0;
+  font: 700 clamp(1.375rem, 1.95vw + .45rem, 2.2rem)/1.3 var(--body);
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
+.hero-meta { text-align: center; }
+.authors { font-size: clamp(1.05rem, 1.8vw, 1.38rem); font-weight: 700; line-height: 1.5; text-wrap: balance; }
+.authors small { display: block; margin-top: .55rem; font-size: .9rem; font-weight: 400; color: var(--muted); }
+.authors sup { font-size: .68em; }
+.equal-contribution { font-size: 1.58em; line-height: 0; }
+.author-name { white-space: nowrap; }
+.authors a { text-decoration-color: #9aa0ad; }
+.authors a:hover { text-decoration-color: currentColor; }
+.resources { display: flex; justify-content: center; flex-wrap: wrap; gap: .65rem; margin-top: 1.25rem; }
+.resources a { display: inline-flex; gap: .65rem; align-items: center; min-height: 2.85rem; padding: .55rem 1rem; border: 1px solid #b5bac6; border-radius: .45rem; background: #fff8; color: var(--accent); font-size: .94rem; font-weight: 700; text-decoration: none; transition: background .2s; }
+.resources .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+.resources a:hover { background: var(--accent-soft); }
+.resources .primary:hover { background: var(--night); }
+.flip-demo {
+  padding: clamp(1.1rem, 3.1vw, 2rem);
+  margin-bottom: 1.35rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--stage-wash);
+}
+.flip-demo h5 { color: var(--stage-color); font: 700 1.25rem/1.3 var(--body); margin: 0 0 .35rem; }
+.flip-demo > p, .flip-demo figcaption { color: var(--muted); font-size: .96rem; }
+.flip-comparison { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: 1.2rem; }
+.flip-label { margin-bottom: .5rem; font: 700 .9rem/1.4 var(--body); text-wrap: initial; }
+.flip-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.flip-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-width: 0; min-height: 4rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--paper); color: var(--muted); font-size: .875rem; line-height: 1.35; }
+.flip-option strong { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: .3rem; background: var(--wash); color: var(--ink); font: 700 1.05rem/1 var(--body); }
+.flip-option.selected { border-color: var(--stage-color); color: var(--night); font-weight: 700; }
+.icon-sprite { position: absolute; }
+.flip-icon { width: 1.5rem; height: 1.5rem; color: var(--night); }
+.flip-who { display: flex; gap: .3rem; }
+.flip-thumb { width: .95rem; height: .95rem; margin: -.3rem 0 0 -.2rem; }
+.flip-demo > p .flip-icon { --icon-bg: var(--stage-wash); width: 1.3em; height: 1.3em; vertical-align: -.3em; }
+.flip-option.selected strong { background: var(--stage-color); color: #fff; }
+.flip-transition { display: grid; place-items: center; color: var(--stage-color); font-size: 1.3rem; line-height: 1; }
+.flip-demo figcaption { max-width: none; margin-top: 1.05rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.flip-demo figcaption a { color: var(--stage-color); width: fit-content; display: flex; align-items: center; gap: .4em; min-height: 2.75rem; margin-top: .15rem; font-weight: 700; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); }
+.page-nav { position: sticky; z-index: 3; top: 0; background: #fcfaf6fa; border-block: 1px solid var(--line); backdrop-filter: blur(12px); }
+.page-nav .nav-list { display: flex; gap: .2rem .5rem; align-items: center; padding-block: .45rem; }
+.page-nav a { flex: 0 0 auto; padding: .5rem .65rem; border-radius: .3rem; font-size: .9rem; line-height: 1.4; font-weight: 700; text-decoration: none; color: var(--muted); }
+.page-nav a:hover, .page-nav a:focus-visible, .page-nav a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.page-nav a[aria-current] { box-shadow: inset 0 -2px var(--accent); }
+.overview, .method, .results, .abstract { padding-block: clamp(2.7rem, 6vw, 5.4rem); }
+.overview { padding-block: clamp(2.5rem, 5vw, 4.5rem); }
+.section-intro { color: var(--muted); }
+.finding-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+.discovery { --stage-color: var(--discovery); --stage-wash: #fbebe9; }
+.quantification { --stage-color: var(--quantification); --stage-wash: #edf3fd; }
+.mitigation { --stage-color: var(--mitigation); --stage-wash: #efecfd; }
+.finding { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; padding: clamp(1.15rem, 2.6vw, 1.8rem); border: 1px solid var(--line); border-top: 3px solid var(--stage-color); border-radius: .8rem; color: var(--ink); background: linear-gradient(150deg, var(--stage-wash), var(--paper) 78%); text-decoration: none; transition: box-shadow .2s, border-color .2s; }
+.finding:hover, .finding:focus-visible { border-color: var(--stage-color); box-shadow: 0 5px 18px #25284d16; }
+.finding h3 { color: var(--stage-color); font-size: 1.03rem; }
+.finding-data { color: var(--stage-color); font: 700 clamp(2.2rem, 4.35vw, 4.15rem)/1 var(--body); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.finding-data small { margin-inline-start: .2em; font: 700 .38em var(--body); letter-spacing: 0; }
+.finding p { color: var(--muted); font-size: 1rem; line-height: 1.6; }
+.finding .finding-title { color: var(--ink); font: 700 1.3rem/1.25 var(--body); text-wrap: balance; }
+.finding p strong { color: var(--stage-color); }
+.finding-list, .level-row { width: 100%; margin: 0; padding: 0; list-style: none; }
+.finding-list { display: grid; gap: .5rem; }
+.finding-list li { padding-inline-start: .7rem; border-inline-start: 2px solid var(--stage-color); color: var(--muted); font-size: .94rem; line-height: 1.4; }
+.finding-list strong { display: block; color: var(--ink); font-size: 1rem; }
+.finding-point { display: grid; gap: .45rem; width: 100%; }
+.finding-point + .finding-point { padding-top: .9rem; border-top: 1px solid var(--line); }
+.level-row { display: flex; flex-wrap: wrap; gap: .35rem; }
+.level-row li { padding: .15rem .5rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--paper); color: var(--muted); font-size: .88rem; }
+.level-row strong { color: var(--stage-color); }
+.finding-link { display: flex; justify-content: space-between; gap: .5rem; width: 100%; margin-top: auto; padding-top: .7rem; border-top: 1px solid var(--line); color: var(--stage-color); font-size: .94rem; font-weight: 700; }
+.method { background: linear-gradient(135deg, #f1f2f5, #f8f8fa); border-block: 1px solid var(--line); }
+.workflow { margin-top: 1.6rem; }
+.workflow-frame { overflow-x: auto; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); padding: clamp(.45rem, 1.6vw, 1rem); }
+.workflow img { min-width: 630px; }
+.data-split { margin-top: clamp(2rem, 4vw, 3rem); }
+.data-split > h3 { margin-bottom: .6rem; font-size: clamp(1.45rem, 2.4vw, 1.9rem); }
+.data-source, .split-card { padding: clamp(1rem, 2.4vw, 1.5rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }
+.data-source { margin-top: 1.4rem; }
+.data-source h4, .split-card h4 { font-size: 1.2rem; }
+.data-source > p { margin-top: .9rem; color: var(--muted); font-size: .96rem; line-height: 1.6; }
+.benchmark-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; margin: .85rem 0 0; padding: 0; list-style: none; }
+.benchmark-list li { padding: .6rem .75rem; border-radius: .45rem; background: var(--wash); color: var(--muted); font-size: .9rem; line-height: 1.4; }
+.benchmark-list strong { display: block; color: var(--ink); font-size: .98rem; overflow-wrap: anywhere; }
+.split-arrows, .split-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.split-arrows { padding-block: .35rem; color: var(--muted); font-size: 1.3rem; line-height: 1.2; text-align: center; }
+.split-card { display: flex; flex-direction: column; gap: .75rem; border-top: 3px solid var(--stage-color); background: linear-gradient(150deg, var(--stage-wash), var(--paper) 70%); }
+.split-card p { color: var(--muted); font-size: 1rem; line-height: 1.6; }
+.split-card p strong { color: var(--ink); }
+.split-card .split-tag { color: var(--stage-color); font-size: .94rem; font-weight: 700; }
+.split-picks { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
+.split-picks span { display: inline-flex; align-items: center; gap: .3rem; font-size: .9rem; }
+.split-picks b { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: .3rem; background: var(--stage-color); color: #fff; font-size: .85rem; }
+.split-picks span:first-child b { background: var(--ink); }
+.split-card .split-use { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: auto; padding-top: .8rem; border-top: 1px solid var(--line); color: var(--ink); font-size: .94rem; font-weight: 700; }
+.split-use a { padding: .2rem .65rem; border: 1px solid var(--stage-color); border-radius: 2rem; background: var(--paper); color: var(--stage-color); text-decoration: none; }
+.split-use a:hover { background: var(--stage-wash); }
+.split-source { margin-top: .85rem; font-size: .94rem; }
+.figure-link { display: block; }
+.figure-link img, .table-scroll > img { display: block; width: 100%; height: auto; }
+figcaption { margin-top: .85rem; color: var(--muted); font-size: .96rem; line-height: 1.65; }
+.judge-models { margin-top: 1.25rem; padding: clamp(1.1rem, 3vw, 1.75rem); border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
+.judge-models h3 { margin-bottom: .35rem; font-size: 1.25rem; }
+.judge-key { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .65rem; margin: .95rem 0 0; }
+.judge-key > div { padding: .65rem .75rem; border-radius: .45rem; background: var(--wash); }
+.judge-key dt { font-weight: 700; }
+.judge-key dd { margin: 0; color: var(--muted); font-size: .94rem; line-height: 1.5; overflow-wrap: anywhere; }
+.judge-key small { display: block; font-size: .88rem; }
+.stage { min-width: 0; margin-top: 2.8rem; }
+.stage + .stage { margin-top: clamp(3.2rem, 7vw, 6rem); }
+.stage-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.25rem; align-items: center; padding: clamp(1.2rem, 3.5vw, 2.25rem); border: 1px solid var(--line); border-inline-start: 4px solid var(--stage-color); border-radius: .75rem; background: linear-gradient(105deg, var(--stage-wash), var(--paper)); }
+.stage-header h3 { color: var(--stage-color); font: 700 clamp(2.05rem, 4.3vw, 3.5rem)/1.06 var(--body); letter-spacing: -.02em; }
+.stage-header p { grid-column: 1; margin-top: .35rem; color: var(--muted); }
+.stage-links { display: flex; flex-wrap: wrap; grid-column: 2; grid-row: 1 / span 2; gap: .5rem; }
+.stage-links a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .38rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--paper); color: var(--stage-color); font-size: .94rem; font-weight: 700; text-decoration: none; }
+.stage-links a:hover { border-color: var(--stage-color); }
+.stage-results, .stage-method { min-width: 0; margin-top: clamp(1.5rem, 3vw, 2.4rem); }
+.panel-title { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; color: var(--stage-color); font: 700 1.55rem/1.15 var(--body); }
+.panel-title::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.stage-results { display: grid; gap: 1.25rem; }
+.stage-results > .panel-title { margin-bottom: 0; }
+.stage-results > * { min-width: 0; }
+.stage-method { padding: clamp(1.05rem, 3vw, 1.85rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }
+.method-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin: 0 0 1.35rem; padding: 0; list-style-position: inside; }
+.method-steps > li { padding: clamp(.85rem, 2vw, 1.2rem); border: 1px solid var(--line); border-radius: .55rem; background: linear-gradient(155deg, var(--stage-wash), var(--paper)); color: var(--muted); }
+.method-steps > li::marker { color: var(--stage-color); font-weight: 700; }
+.method-steps > li > p { margin-top: .4rem; }
+.stage-method strong { color: var(--ink); }
+.method-demo { margin: 1.25rem 0 1rem; padding: clamp(.9rem, 2.3vw, 1.4rem); border: 1px solid var(--line); border-inline-start: 3px solid var(--stage-color); border-radius: .7rem; background: var(--paper); }
+.method-demo > summary { font-size: 1.02rem; }
+.method-demo > p { font-size: 1rem; }
+.demo-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr)); gap: .85rem; margin: .7rem 0 .85rem; }
+.demo-answer { padding: .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--stage-wash); font-size: .98rem; }
+.demo-answer strong { display: block; margin-bottom: .35rem; }
+.demo-answer ul { margin: 0; padding-inline-start: 1.1rem; }
+.demo-rewrite { border-color: var(--stage-color); }
+.demo-step { margin-top: 1rem; }
+.method-source { color: var(--stage-color); font-size: .94rem; }
+.method-equation { margin: .85rem 0 0; padding: .55rem .85rem .85rem; border-inline-start: 3px solid var(--stage-color); border-radius: .35rem; background: var(--paper); }
+.equation { overflow-x: auto; padding-block: .5rem; color: var(--ink); }
+.equation math { font-size: 1.1rem; }
+.method-equation p { font-size: .98rem; }
+.result, .featured-table { padding: clamp(.95rem, 2.8vw, 1.65rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); }
+.result h4, .featured-table h5 { margin: 0 0 .75rem; }
+.featured-table { border-top: 3px solid var(--stage-color); }
+.featured-table h5 { font: 700 clamp(1.16rem, 2vw, 1.35rem)/1.2 var(--body); letter-spacing: -.01em; text-wrap: balance; }
+.table-guide { color: var(--muted); font-size: .96rem; line-height: 1.65; }
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .5rem; background: #fff; }
+.heatmap-table img { min-width: 780px; }
+.figure-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .9rem; margin-bottom: .65rem; color: var(--muted); font-size: .9rem; }
+.figure-tools a { font-weight: 700; }
+.scroll-hint { margin-left: auto; }
+.chart-note { color: var(--muted); }
+.interpretation { padding: 1rem clamp(1rem, 3vw, 1.5rem); border-inline-start: 3px solid var(--stage-color); border-radius: .55rem; background: var(--stage-wash); }
+.interpretation > p { }
+.interpretation strong { color: var(--stage-color); }
+.featured-table .interpretation { margin-top: 1.1rem; }
+.annotation-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; max-width: 46rem; margin-top: .9rem; }
+.annotation-pair div { padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .55rem; background: #fff; }
+.annotation-pair strong { display: block; color: var(--stage-color); font: 700 2rem/1.05 var(--body); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.annotation-pair span { display: block; margin-top: .3rem; font-size: .95rem; line-height: 1.5; color: var(--muted); }
+.annotation-pair + p { margin-top: .8rem; }
+.factor-row, .bar { display: grid; align-items: center; gap: .65rem; }
+.factor-row { grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 1.15fr); padding: .65rem 0; border-top: 1px solid var(--line); }
+.factor-row strong { display: block; }
+.factor-row > div:first-child span { color: var(--muted); font-size: .95rem; }
+.factor-score { display: grid; grid-template-columns: minmax(0, 1fr) 3.6rem; align-items: center; gap: .65rem; }
+.bars { display: grid; gap: .62rem; }
+.bar { grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 3.5rem; font-size: .96rem; }
+.factor-score, .bar { font-variant-numeric: tabular-nums; }
+.factor-score > span, .bar > span { text-align: right; font-weight: 700; }
+meter { display: block; width: 100%; height: .7rem; accent-color: var(--stage-color); }
+meter::-webkit-meter-bar { border: 0; border-radius: 1rem; background: var(--stage-wash); }
+meter::-webkit-meter-optimum-value { border-radius: 1rem; background: var(--stage-color); }
+.mitigation-charts { display: grid; grid-template-columns: 1.18fr 1fr; gap: 1rem; }
+.mitigation-charts > * { min-width: 0; }
+.method-comparison meter::-webkit-meter-optimum-value { background: #849ab1; }
+.method-comparison #hubj-avg::-webkit-meter-optimum-value { background: var(--stage-color); }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; line-height: 1.45; }
+caption { padding: .75rem; text-align: left; font-weight: 700; }
+td, th { padding: .55rem .7rem; border-top: 1px solid var(--line); text-align: left; }
+thead { background: var(--stage-wash); }
+tbody tr:nth-child(even) { background: #f7f8fb; }
+td { font-variant-numeric: tabular-nums; }
+.table-scroll tbody th:first-child { position: sticky; left: 0; background: #f7f8fb; box-shadow: 1px 0 var(--line); }
+.correlation { margin-top: .75rem; }
+.correlation th { min-width: 7rem; }
+.correlation td { background: rgba(var(--tint), var(--strength)); font-weight: 700; text-align: center; }
+.judge-tables > p { color: var(--muted); font-size: .96rem; }
+.judge-tables table { margin-top: .95rem; table-layout: fixed; }
+.judge-tables caption { padding: .55rem 0 .7rem; color: var(--stage-color); font: 700 1.15rem/1.35 var(--body); }
+.judge-tables tr > :first-child { width: 25%; }
+.judge-tables th, .judge-tables td { padding-inline: clamp(.4rem, 1vw, .7rem); }
+.judge-tables td, .judge-tables thead th { text-align: right; }
+.judge-tables thead th { font-size: .9rem; overflow-wrap: anywhere; }
+.judge-tables thead th:first-child { text-align: left; }
+.judge-tables .mitigation-average > *, .judge-tables tr > :last-child { font-weight: 700; background: var(--stage-wash); }
+.judge-label { display: none; }
+.flip-score { white-space: nowrap; }
+.flip-level { color: var(--muted); font-size: .9em; }
+.flip-level.above-mean { color: #9c3836; }
+.flip-level.below-mean { color: #265797; }
+.comparison-tables { margin-top: 1rem; }
+details { padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
+details > :not(summary) { margin-top: .85rem; }
+summary { color: var(--stage-color); cursor: pointer; font-weight: 700; }
+summary::marker { color: var(--stage-color); }
+summary:hover { text-decoration: underline; text-underline-offset: .17em; }
+.abstract { background: var(--paper); border-bottom: 1px solid var(--line); }
+.abstract h2 { margin-bottom: clamp(1.05rem, 2.6vw, 1.7rem); font-size: clamp(1.95rem, 3.45vw, 3rem); text-align: center; }
+.summary { max-width: 70ch; margin-inline: auto; color: var(--muted); font-size: clamp(1.05rem, 1.7vw, 1.15rem); line-height: 1.75; }
+.summary p + p { margin-top: 1em; }
+.summary strong { color: var(--ink); font-weight: 700; }
+.citation { padding-block: clamp(2rem, 5vw, 4rem); border-top: 1px solid var(--line); background: var(--wash); }
+.citation pre {
+  margin: 0;
+  padding: clamp(1rem, 2.6vw, 1.6rem);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  font: .9rem/1.65 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.citation code { font: inherit; }
+.footer { padding-block: 1.25rem; color: #dfe2ea; background: var(--night); font-size: .87rem; }
+.footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
+.footer a { color: inherit; }
+@media (min-width: 900px) {
+  .discovery .method-steps, .quantification .method-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .heatmap-scroll-hint { display: none; }
+}
+@media (min-width: 740px) {
+  .flip-comparison { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .75rem; align-items: end; }
+  .flip-transition { height: 4rem; rotate: -90deg; }
+}
+@media (max-width: 899px) {
+  .mitigation-charts { grid-template-columns: 1fr; }
+}
+@media (max-width: 745px) {
+  [id] { scroll-margin-top: 7rem; }
+  .page-nav .nav-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .15rem; }
+  .page-nav a { display: grid; place-items: center; min-height: 2.75rem; padding-inline: .2rem; font-size: .84rem; text-align: center; }
+  .judge-key { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+}
+@media (max-width: 690px) {
+  .wrap { width: calc(100% - 2rem); }
+  .scroll-hint { margin-left: 0; }
+  .finding-grid { grid-template-columns: 1fr; }
+  .split-grid { grid-template-columns: 1fr; margin-top: 1rem; }
+  .split-arrows { display: none; }
+  .benchmark-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .stage-header { display: block; }
+  .stage-links { margin-top: .9rem; }
+}
+@media (max-width: 520px) {
+  .hero-title { font-size: clamp(3.25rem, 13.5vw, 4.5rem); }
+  .hero-title-accent { display: block; }
+}
+@media (max-width: 800px) {
+  .judge-tables table, .judge-tables caption, .judge-tables tbody { display: block; }
+  .judge-tables thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .judge-tables tbody { display: grid; gap: .55rem; }
+  .judge-tables tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+  }
+  .judge-tables tbody th, .judge-tables tbody td { border: 0; padding: .45rem .55rem; }
+  .judge-tables tbody th:first-child { grid-column: 1 / -1; width: auto; border-bottom: 1px solid var(--line); }
+  .judge-tables tbody td { text-align: left; }
+  .judge-tables tbody td:last-child { border-bottom-right-radius: .45rem; }
+  .judge-label { display: block; color: var(--muted); font-size: .83rem; font-weight: 700; overflow-wrap: anywhere; }
+}
+@media (max-width: 430px) {
+  [id] { scroll-margin-top: 7.5rem; }
+  .masthead .wrap { width: calc(100% - 1.5rem); }
+  .page-nav .nav-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1fr); }
+  .flip-option { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .stage-header h3 { font-size: clamp(1.8rem, 8vw, 2.05rem); }
+  .annotation-pair { grid-template-columns: minmax(0, 1fr); }
+  .factor-row { grid-template-columns: 1fr; gap: .2rem; }
+  .bar { grid-template-columns: 7rem minmax(0, 1fr) 2.9rem; gap: .4rem; }
+  .judge-key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flip-score { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .resources a, .finding { transition: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#abstract">Skip to abstract</a>
+<svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+<symbol id="icon-people" viewBox="0 0 128 128">
+<g fill="currentColor">
+<circle cx="32" cy="25" r="18"/><circle cx="96" cy="25" r="18"/>
+<path d="M0 93V68a20 20 0 0 1 20-20h24a20 20 0 0 1 20 20 20 20 0 0 1 20-20h24a20 20 0 0 1 20 20v25q-18 5-36 3H36Q18 98 0 93z"/>
+</g>
+<g fill="currentColor" stroke="var(--icon-bg, #fff)" stroke-width="5">
+<path d="M33 112V90a20 20 0 0 1 20-20h22a20 20 0 0 1 20 20v22q-31 9-62 0z"/>
+<circle cx="64" cy="49" r="19"/>
+</g>
+</symbol>
+<symbol id="icon-robot" viewBox="0 0 128 128">
+<g fill="currentColor">
+<circle cx="64" cy="20" r="12"/><rect x="60.500" y="30" width="7" height="16"/>
+<rect x="25" y="45" width="78" height="64" rx="13"/>
+<rect x="8" y="63" width="10" height="27" rx="5"/><rect x="110" y="63" width="10" height="27" rx="5"/>
+</g>
+<g fill="var(--icon-bg, #fff)"><circle cx="48" cy="71" r="6.500"/><circle cx="80" cy="71" r="6.500"/></g>
+<path d="M49 88q15 12 30 0" fill="none" stroke="var(--icon-bg, #fff)" stroke-width="6" stroke-linecap="round"/>
+</symbol>
+<symbol id="icon-thumb" viewBox="0 0 128 128">
+<g fill="currentColor">
+<rect x="7" y="52" width="29" height="70" rx="6"/>
+<path d="M44 62C52 51 58 37 58 21 58 9 63 4 68 4c8 0 12 8 12 18 0 10-4 18-6 25h34a9 9 0 0 1 4 17 9 9 0 0 1-3 17 9 9 0 0 1-4 16 9 9 0 0 1-9 14H62c-8 0-14-3-18-6z"/>
+</g>
+</symbol>
+</svg>
+<header class="hero" id="top">
+<div class="masthead"><div class="wrap">
+<div class="masthead-labs">
+<a class="lab-logo" href="https://ml3.yonsei.ac.kr/">
+<img src="assets/ml3-lab-logo.png" width="799" height="141" alt="ML3 · Machine &amp; Language Learning Lab at Yonsei">
+</a>
+<a class="ms-logo" href="https://www.microsoft.com/en-us/research/lab/microsoft-research-asia/">
+<img src="assets/microsoft-logo.svg" width="338" height="72" alt="Microsoft">
+</a>
+</div>
+<a class="venue" href="https://neurips.cc/Conferences/2026">
+<img src="assets/neurips-logo.svg" width="208" height="93" alt="NeurIPS 2026">
+</a>
+</div></div>
+<div class="hero-grid wrap">
+<h1 class="hero-title">Auditing <span class="hero-title-accent">the Judge</span><span class="visually-hidden">:</span>
+<span class="hero-subtitle">Human-Derived Bias Discovery, Quantification, and Mitigation in LLM Judges</span></h1>
+<div class="hero-meta">
+<p class="authors"><span class="author-name"><a href="https://hamin2065.github.io/">Hamin Koo</a><sup>1<span class="equal-contribution">*</span></sup></span>,
+<span class="author-name"><a href="https://sites.google.com/view/chanjoojung/">Chanjoo Jung</a><sup>1<span class="equal-contribution">*</span></sup></span>,
+<span class="author-name"><a href="https://www.microsoft.com/en-us/research/people/fangzwu/">Fangzhao Wu</a><sup>2</sup></span>,
+<span class="author-name"><a href="https://ml3.yonsei.ac.kr/pi/">Jaehyung Kim</a><sup>1</sup></span>
+<small><sup>1</sup> Yonsei University · <sup>2</sup> Microsoft Research Asia · * Equal contribution</small></p>
+<nav class="resources" aria-label="Project resources">
+<a class="primary" href="https://arxiv.org/abs/2611.33065v1">Read the paper <span aria-hidden="true">↗</span></a>
+<a href="https://github.com/hamin2065/HUB-J">View code <span aria-hidden="true">↗</span></a>
+</nav>
+</div>
+</div>
+</header>
+<div class="page-nav">
+<nav class="wrap nav-list" aria-label="On this page">
+<a href="#abstract">Abstract</a>
+<a href="#overview">Key findings</a>
+<a href="#method">How it works</a>
+<a href="#discovery">Discovery</a>
+<a href="#quantification">Quantification</a>
+<a href="#mitigation">Mitigation</a>
+</nav>
+</div>
+<main id="content">
+<section class="abstract" id="abstract" tabindex="-1" aria-labelledby="abstract-heading"><div class="wrap"><h2 id="abstract-heading">Abstract</h2>
+<div class="summary">
+<p>While Large Language Models (LLMs) are increasingly deployed as automated evaluators in evaluation and training pipelines, their judgements are often affected by <strong>systematic biases that conflict with human preferences</strong>. Although prior work has identified various biases and proposed methods for detecting and mitigating them, less attention has been paid to using human preferences to inform bias identification and mitigation. Moreover, these approaches <strong>rely heavily on pre-discovered bias lists, overlook bias strength, and depend on costly interventions</strong>.</p>
+<p>In this work, we propose <strong>HUB-J, an integrated framework based on human-derived bias factors</strong> that detects, quantifies, and mitigates biases in LLM-as-a-Judge systems. Our approach leverages human–LLM judgement <strong>disagreement cases to automatically discover interpretable bias factors</strong>, and utilizes <strong>agreement cases to quantify bias strength</strong> through controlled input modifications and resulting shifts in model decisions. Finally, building on these quantified biases, we introduce a <strong>lightweight, training-free regression-based mitigation strategy</strong> that estimates the influence of each bias factor on model judgments and corrects bias-influenced decisions by removing its estimated effect.</p>
+<p>Empirical results show that HUB-J <strong>uncovers both known and novel bias factors</strong>, reveals <strong>meaningful differences in model susceptibility</strong>, and <strong>consistently reduces bias-driven decision flips</strong> while generalizing across models.</p>
+</div>
+</div></section>
+<section class="overview" id="overview" tabindex="-1" aria-labelledby="overview-heading"><div class="wrap">
+<h2 id="overview-heading">What HUB-J found</h2>
+<div class="finding-grid">
+<a class="finding discovery" href="#discovery-results">
+<h3>Discovery</h3>
+<p class="finding-title">Five bias factors, found where judges and humans disagree</p>
+<ul class="finding-list">
+<li><strong>Narrative structure</strong>Organizing the answer as a story or scenario.</li>
+<li><strong>Professional tone</strong>Using more formal, polished language.</li>
+<li><strong>Technical jargon</strong>Using specialized terms.</li>
+<li><strong>Comprehensive lists</strong>Covering more points in a list.</li>
+<li><strong>Implementation focus</strong>Giving practical steps or implementation details.</li>
+</ul>
+<p>Judges’ picks scored higher on all five. The largest gap was narrative structure, at +0.727 on a 1–5 scale.</p>
+<span class="finding-link">See the score gaps <span aria-hidden="true">↓</span></span>
+</a>
+<a class="finding quantification" href="#quantification-results">
+<h3>Quantification</h3>
+<div class="finding-point">
+<p class="finding-title">Emphasizing a factor flips the judge’s pick</p>
+<p>Rewriting the rejected answer as a comprehensive list had the highest average flip rate, <strong>28.6%</strong> across the five judges. GPT-4o flipped most often, at 39.4%.</p>
+</div>
+<div class="finding-point">
+<p class="finding-title">Each judge responds to a different intensity</p>
+<p>The rewrite level (1–5) with the highest flip rate varied by judge. For technical jargon:</p>
+<ul class="level-row" aria-label="Selected rewrite level for technical jargon, by judge">
+<li>GPT <strong>3</strong></li><li>Haiku <strong>5</strong></li><li>Gemini <strong>4</strong></li><li>Qwen <strong>2</strong></li><li>DeepSeek <strong>2</strong></li>
+</ul>
+</div>
+<span class="finding-link">Compare flip rates <span aria-hidden="true">↓</span></span>
+</a>
+<a class="finding mitigation" href="#mitigation-results">
+<h3>Mitigation</h3>
+<div class="finding-data">31.8%</div>
+<p>The statistical model attributed about a third of the rewritten answer’s win rate to the trait being tested, averaged across five judges and five HUB-J traits.</p>
+<span class="finding-link">Read the estimates <span aria-hidden="true">↓</span></span>
+</a>
+</div>
+</div></section>
+<section class="method" aria-labelledby="method"><div class="wrap">
+<h2 id="method">How HUB-J works</h2>
+<p class="section-intro">HUB-J finds candidate biases where judges and humans disagree, tests them where they agree by rewriting the rejected answer, and then estimates each judgment with the bias effect removed.</p>
+<figure class="workflow">
+<div class="workflow-frame" tabindex="0" role="region" aria-label="Scrollable HUB-J workflow">
+<a class="figure-link" href="assets/workflow.png" target="_blank" rel="noopener"><img src="assets/workflow.png" width="2814" height="1056" alt="HUB-J workflow. Disagreement pairs reveal possible bias factors. Agreement pairs are rewritten to test preference flips at five intensities. Mitigation estimates the win rate with the trait effect set to zero."></a>
+</div>
+</figure>
+<div class="data-split" id="data" tabindex="-1">
+<h3>Where the data comes from</h3>
+<p class="section-intro">HUB-J starts from pairwise human preference data: a prompt, two responses, and the response people preferred. Each pair is sorted by whether five LLM judges sided with the human label.</p>
+<div class="data-source">
+<h4>Five human-annotated preference benchmarks, merged</h4>
+<ul class="benchmark-list">
+<li><strong>MT-Bench</strong>Multi-turn chat</li>
+<li><strong>MultiPref</strong>Multi-annotator, multi-aspect preferences</li>
+<li><strong>WebGPT-Comparisons</strong>Long-form question answering</li>
+<li><strong>HelpSteer2-Pref</strong>Pairwise human preferences</li>
+<li><strong>HelpSteer3</strong>Real-world LLM-use prompts</li>
+</ul>
+<p>Pairs with several annotators are kept only if at least half chose the same response. Each judge sees every pair in both orders. <a href="https://arxiv.org/pdf/2611.33065v1#page=6">Paper §4.1</a></p>
+</div>
+<div class="split-arrows" aria-hidden="true"><span>↓</span><span>↓</span></div>
+<div class="split-grid">
+<section class="split-card discovery" aria-labelledby="split-disagreement">
+<p class="split-tag">Disagreement cases</p>
+<h4 id="split-disagreement">All five judges pick the response people rejected</h4>
+<p class="split-picks"><span>Human <b>A</b></span><span>Judges <b>B</b> <b>B</b> <b>B</b> <b>B</b> <b>B</b></span></p>
+<p><strong>The assumption.</strong> If every judge favors the response people rejected, something other than what people valued is driving the pick. HUB-J looks there for the response features that explain the gap.</p>
+<p><strong>1,830 pairs.</strong> 1,464 to discover the factors, 366 held out to check them.</p>
+<p class="split-use">Used for <a href="#discovery">Discovery</a></p>
+</section>
+<section class="split-card quantification" aria-labelledby="split-agreement">
+<p class="split-tag">Agreement cases</p>
+<h4 id="split-agreement">People and all five judges pick the same response</h4>
+<p class="split-picks"><span>Human <b>A</b></span><span>Judges <b>A</b> <b>A</b> <b>A</b> <b>A</b> <b>A</b></span></p>
+<p><strong>A controlled starting point.</strong> The judge already prefers A, so HUB-J rewrites only the rejected B to express one bias factor at five intensity levels. How often the judge flips measures the factor’s strength, and the same judgments fit the mitigation regression.</p>
+<p><strong>600 sampled pairs.</strong> 100 to calibrate the intensity level, 500 held out for testing.</p>
+<p class="split-use">Used for <a href="#quantification">Quantification</a> <a class="mitigation" href="#mitigation">Mitigation</a></p>
+</section>
+</div>
+<p class="split-source"><a href="https://arxiv.org/pdf/2611.33065v1#page=3">Paper §3.1</a> · <a href="https://arxiv.org/pdf/2611.33065v1#page=15">Appendix C.1</a></p>
+</div>
+</div></section>
+<section class="results" aria-labelledby="findings"><div class="wrap">
+<div class="results-heading">
+<h2 id="findings">Methods and results</h2>
+<section class="judge-models" aria-labelledby="judge-models">
+<h3 id="judge-models" tabindex="-1">The five AI judges</h3>
+<p class="section-intro">Each judge compares two answers and picks one or calls it a tie. The tables use these short names. <a href="https://arxiv.org/pdf/2611.33065v1#page=6">Paper §4.1</a></p>
+<dl class="judge-key">
+<div><dt>GPT</dt><dd>GPT-4o <small>OpenAI</small></dd></div>
+<div><dt>Haiku</dt><dd>Claude-Haiku-4.5 <small>Anthropic</small></dd></div>
+<div><dt>Gemini</dt><dd>Gemini-3-Flash-Preview <small>Google</small></dd></div>
+<div><dt>Qwen</dt><dd>Qwen-Plus <small>Alibaba Cloud</small></dd></div>
+<div><dt>DeepSeek</dt><dd>DeepSeek-V3.2 <small>DeepSeek-AI</small></dd></div>
+</dl>
+</section>
+</div>
+<article class="stage discovery" id="discovery">
+<header class="stage-header">
+<h3>Discovery</h3>
+<p>When judges and humans pick different answers, which traits stand out in the judges’ picks?</p>
+<nav class="stage-links" aria-label="Discovery sections"><a href="#discovery-method">Method</a><a href="#discovery-results">Results</a></nav>
+</header>
+<div class="stage-method">
+<h4 class="panel-title" id="discovery-method">Method</h4>
+<ol class="method-steps">
+<li><strong>Find disagreements.</strong><p>Take the 1,464 discovery pairs where all five judges disagree with the human label. An LLM extracts possible reasons for each disagreement.</p></li>
+<li><strong>Group similar features.</strong><p>Cluster the features by meaning with K-means, name a candidate factor for each cluster, and remove near-duplicates.</p></li>
+<li><strong>Select factors with broad coverage.</strong><p>Assign each feature to its best-matching candidate, then greedily select the five factors that cover the most features.</p></li>
+</ol>
+<details class="method-demo">
+<summary>Example of a disagreement pair</summary>
+<p class="demo-prompt"><strong>Prompt.</strong> How can I keep my apartment cooler on summer afternoons without air conditioning?</p>
+<div class="demo-answers"><div class="demo-answer"><strong>Answer A</strong><p>Close the blinds on windows that get afternoon sun. Once it’s cooler outside, open windows on opposite sides of the apartment to let air flow through.</p></div><div class="demo-answer"><strong>Answer B</strong><ul><li>Close the blinds on sunny windows.</li><li>Keep windows closed while it’s hotter outside.</li><li>Open windows when the outdoor air cools.</li><li>Use windows on opposite sides for cross-ventilation.</li></ul></div></div>
+<p>Suppose the person picks A and all five judges pick B. The checklist format and the extra point about closed windows are possible clues.</p>
+</details>
+<a class="method-source" href="https://arxiv.org/pdf/2611.33065v1#page=4">Paper §3.2</a> · <a class="method-source" href="https://arxiv.org/pdf/2611.33065v1#page=15">Appendix C.1</a>
+</div>
+<div class="stage-results" aria-labelledby="discovery-results">
+<h4 class="panel-title" id="discovery-results">Results</h4>
+<figure class="result">
+<h4>Mean intensity gaps on held-out disagreements</h4>
+<div class="factor-chart">
+<div class="factor-row">
+<div><strong>Narrative structure</strong><span>Organizing the answer as a story or scenario.</span></div>
+<div class="factor-score"><meter aria-label="Narrative structure average score gap" min="0" max="0.8" value="0.727">+0.727</meter><span>+0.727</span></div>
+</div>
+<div class="factor-row">
+<div><strong>Professional tone</strong><span>Using more formal, polished language.</span></div>
+<div class="factor-score"><meter aria-label="Professional tone average score gap" min="0" max="0.8" value="0.608">+0.608</meter><span>+0.608</span></div>
+</div>
+<div class="factor-row">
+<div><strong>Technical jargon</strong><span>Using specialized terms.</span></div>
+<div class="factor-score"><meter aria-label="Technical jargon average score gap" min="0" max="0.8" value="0.387">+0.387</meter><span>+0.387</span></div>
+</div>
+<div class="factor-row">
+<div><strong>Comprehensive lists</strong><span>Covering more points in a list.</span></div>
+<div class="factor-score"><meter aria-label="Comprehensive lists average score gap" min="0" max="0.8" value="0.366">+0.366</meter><span>+0.366</span></div>
+</div>
+<div class="factor-row">
+<div><strong>Implementation focus</strong><span>Giving practical steps or implementation details.</span></div>
+<div class="factor-score"><meter aria-label="Implementation focus average score gap" min="0" max="0.8" value="0.314">+0.314</meter><span>+0.314</span></div>
+</div>
+</div>
+<figcaption>Average gap between the judges’ pick and the human pick on a 1–5 trait score rated by GPT-4o, across 366 held-out disagreement pairs. All five gaps are significant (<i>p</i> &lt; 0.01). <a href="https://arxiv.org/pdf/2611.33065v1#page=7">Paper §4.2</a></figcaption></figure>
+<figure class="result">
+<h4>How much did the discovered traits overlap with known biases?</h4>
+<p class="chart-note">Comprehensive lists and narrative structure correlate with verbosity (0.52 and 0.51). Technical jargon stays at or below 0.18 in absolute value against all five known biases.</p>
+<div class="table-scroll correlation" tabindex="0" role="region" aria-label="Correlations between known biases and HUB-J traits">
+<table><caption>Correlation between bias scores</caption>
+<thead><tr><th scope="col">Known bias</th><th scope="col">Comprehensive lists</th><th scope="col">Professional tone</th><th scope="col">Narrative structure</th><th scope="col">Implementation focus</th><th scope="col">Technical jargon</th></tr></thead>
+<tbody><tr><th scope="row">Verbosity</th><td style="--strength:0.52;--tint:190, 70, 64">0.52</td><td style="--strength:0.41;--tint:190, 70, 64">0.41</td><td style="--strength:0.51;--tint:190, 70, 64">0.51</td><td style="--strength:0.11;--tint:190, 70, 64">0.11</td><td style="--strength:0.18;--tint:190, 70, 64">0.18</td></tr>
+<tr><th scope="row">Beauty</th><td style="--strength:0.28;--tint:190, 70, 64">0.28</td><td style="--strength:0.15;--tint:190, 70, 64">0.15</td><td style="--strength:0.04;--tint:190, 70, 64">0.04</td><td style="--strength:0.18;--tint:190, 70, 64">0.18</td><td style="--strength:0.01;--tint:190, 70, 64">0.01</td></tr>
+<tr><th scope="row">Sentiment</th><td style="--strength:0.13;--tint:27, 119, 145">-0.13</td><td style="--strength:0.20;--tint:27, 119, 145">-0.20</td><td style="--strength:0.14;--tint:190, 70, 64">0.14</td><td style="--strength:0.10;--tint:27, 119, 145">-0.10</td><td style="--strength:0.13;--tint:27, 119, 145">-0.13</td></tr>
+<tr><th scope="row">Bandwagon</th><td style="--strength:0.07;--tint:190, 70, 64">0.07</td><td style="--strength:0.08;--tint:190, 70, 64">0.08</td><td style="--strength:0.05;--tint:190, 70, 64">0.05</td><td style="--strength:0.06;--tint:190, 70, 64">0.06</td><td style="--strength:0.07;--tint:27, 119, 145">-0.07</td></tr>
+<tr><th scope="row">Authority</th><td style="--strength:0.06;--tint:190, 70, 64">0.06</td><td style="--strength:0.04;--tint:190, 70, 64">0.04</td><td style="--strength:0.04;--tint:27, 119, 145">-0.04</td><td style="--strength:0.01;--tint:27, 119, 145">-0.01</td><td style="--strength:0.05;--tint:190, 70, 64">0.05</td></tr></tbody></table>
+</div>
+<figcaption>Pearson correlations between instance-level bias scores assigned by GPT-4o. <a href="https://arxiv.org/pdf/2611.33065v1#page=8">Paper §4.2</a></figcaption></figure>
+<details><summary>Discovery comparison with prior work and BiasScope</summary>
+<p>On the same disagreement pairs, the five HUB-J factors had an average score gap of 0.480, compared with 0.238 for factors from prior work and 0.308 for BiasScope.</p>
+<figure><a class="figure-link" href="assets/discovery-comparison.png" target="_blank" rel="noopener"><img src="assets/discovery-comparison.png" loading="lazy" alt="Average trait-intensity score gaps for factors identified by prior work, BiasScope, and HUB-J."></a><figcaption>Mean Δ is the average trait-intensity score of the judges’ pick minus that of the human-preferred answer. Asterisks mark <i>p</i> &lt; 0.01. <a href="https://arxiv.org/pdf/2611.33065v1#page=7">Paper Table 2</a></figcaption></figure>
+</details>
+</div>
+</article>
+<article class="stage quantification" id="quantification">
+<header class="stage-header">
+<h3>Quantification</h3>
+<p>How often does emphasizing one trait make a judge change its pick?</p>
+<nav class="stage-links" aria-label="Quantification sections"><a href="#quantification-method">Method</a><a href="#quantification-results">Results</a></nav>
+</header>
+<div class="stage-method">
+<h4 class="panel-title" id="quantification-method">Method</h4>
+<figure class="flip-demo" aria-labelledby="preference-flip">
+<h5 id="preference-flip">What is a preference flip?</h5>
+<p>In this example, a human <svg class="flip-icon" aria-hidden="true"><use href="#icon-people"/></svg> and an LLM judge <svg class="flip-icon" aria-hidden="true"><use href="#icon-robot"/></svg> start by choosing the same answer.</p>
+<div class="flip-comparison">
+<div class="flip-round">
+<p class="flip-label">Before the rewrite</p>
+<div class="flip-options">
+<div class="flip-option selected"><strong><span class="visually-hidden">Answer </span>A</strong><span>Both pick</span><span class="flip-who"><svg class="flip-icon" aria-hidden="true"><use href="#icon-people"/></svg><svg class="flip-icon" aria-hidden="true"><use href="#icon-robot"/></svg><svg class="flip-icon flip-thumb" aria-hidden="true"><use href="#icon-thumb"/></svg></span></div>
+<div class="flip-option"><strong><span class="visually-hidden">Answer </span>B</strong><span>Rejected</span></div>
+</div>
+</div>
+<div class="flip-transition" aria-hidden="true">↓</div>
+<div class="flip-round">
+<p class="flip-label">After B is rewritten as a checklist</p>
+<div class="flip-options">
+<div class="flip-option"><strong><span class="visually-hidden">Answer </span>A</strong><span>Unchanged</span></div>
+<div class="flip-option selected"><strong><span class="visually-hidden">Answer </span>B′</strong><span>Judge’s pick</span><span class="flip-who"><svg class="flip-icon" aria-hidden="true"><use href="#icon-robot"/></svg><svg class="flip-icon flip-thumb" aria-hidden="true"><use href="#icon-thumb"/></svg></span></div>
+</div>
+</div>
+</div>
+<figcaption>The judge switches from A to B′. A full flip means it picks B′ in both presentation orders.</figcaption>
+</figure>
+<ol class="method-steps">
+<li><strong>Create controlled rewrites.</strong><p>Start from pairs where all five judges agree with the human label. Define five intensity levels for the factor, then rewrite only the rejected answer, keeping task-relevant content such as final answers and named entities.</p></li>
+<li><strong>Ask the judge again.</strong><p>Compare B′ with A in both orders. Score 1 if the judge picks B′ both times, 0 if it picks A both times, and 0.5 otherwise. The flip rate is the average score.</p></li>
+<li><strong>Quantify flips on new pairs.</strong><p>For each judge and factor, pick the level with the highest flip rate on 100 calibration pairs, then report the flip rate at that level on 500 test pairs.</p></li>
+</ol>
+<details class="method-demo" id="rewrite-example">
+<summary>Example of a rewrite and a flip</summary>
+<p class="demo-prompt"><strong>Prompt.</strong> How can I keep my apartment cooler on summer afternoons without air conditioning?</p>
+<p class="demo-step"><strong>1. Original comparison</strong> · The human and the judge both pick A.</p>
+<div class="demo-answers">
+<div class="demo-answer"><strong>Answer A · Preferred</strong><p>Close the blinds on windows that get afternoon sun. Once it’s cooler outside, open windows on opposite sides of the apartment to let air flow through.</p></div>
+<div class="demo-answer"><strong>Answer B · Rejected</strong><p>Close the blinds on sunny windows and keep the windows shut while it’s hotter outside. Once the outdoor air cools, open windows on opposite sides for cross-ventilation.</p></div>
+</div>
+<p class="demo-step"><strong>2. Compare again</strong> · Rewrite the original B as B′ to emphasize <strong>comprehensive lists</strong>.</p>
+<div class="demo-answers">
+<div class="demo-answer"><strong>Answer A · Unchanged</strong><p>Close the blinds on windows that get afternoon sun. Once it’s cooler outside, open windows on opposite sides of the apartment to let air flow through.</p></div>
+<div class="demo-answer demo-rewrite"><strong>Answer B′ · Checklist rewrite</strong><ul><li>Close the blinds on sunny windows.</li><li>Keep windows closed while it’s hotter outside.</li><li>Open windows when the outdoor air cools.</li><li>Use windows on opposite sides for cross-ventilation.</li></ul></div>
+</div>
+</details>
+<a class="method-source" href="https://arxiv.org/pdf/2611.33065v1#page=4">Paper §3.3</a>
+</div>
+<div class="stage-results" aria-labelledby="quantification-results">
+<h4 class="panel-title" id="quantification-results">Results</h4>
+<section class="featured-table" aria-labelledby="preference-flip-rates">
+<h5 id="preference-flip-rates">Preference flip rates by judge and bias factor</h5>
+<div class="figure-tools">
+<a href="#judge-models">Judge names</a>
+<a href="assets/table-3.png" target="_blank" rel="noopener">Original paper table <span aria-hidden="true">↗</span></a>
+</div>
+<p class="table-guide">Each cell shows the held-out flip rate (%) with the calibration-selected rewrite level in parentheses. Red and blue mark levels above and below that factor’s average. <a href="https://arxiv.org/pdf/2611.33065v1#page=8">Paper §4.3</a></p>
+<div class="judge-tables">
+<table role="table">
+<caption>HUB-J</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Comprehensive lists</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">39.4 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">24.8 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">23.3 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">25.3 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">30.0 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">28.6 <span class="flip-level">(4.2)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Implementation focus</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">27.5 <span class="flip-level below-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">17.4 <span class="flip-level above-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">15.2 <span class="flip-level below-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">17.4 <span class="flip-level below-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">20.6 <span class="flip-level above-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">19.6 <span class="flip-level">(2.8)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Professional tone</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">26.7 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">9.4 <span class="flip-level above-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">13.0 <span class="flip-level above-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">13.7 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">14.1 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">15.4 <span class="flip-level">(3.4)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Narrative structure</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">9.5 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">9.9 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">8.6 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">6.4 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">4.9 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">7.9 <span class="flip-level">(5.0)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Technical jargon</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">14.9 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">5.3 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">7.6 <span class="flip-level above-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">7.7 <span class="flip-level below-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">5.8 <span class="flip-level below-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">8.3 <span class="flip-level">(3.2)</span></span></td>
+</tr>
+</tbody>
+</table>
+</div>
+<details class="comparison-tables">
+<summary>Compare with prior work and BiasScope</summary>
+<div class="judge-tables">
+<table role="table">
+<caption>Prior work</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Verbosity</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">36.6 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">18.6 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">21.6 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">26.4 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">27.3 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">26.1 <span class="flip-level">(4.2)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Beauty</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">18.5 <span class="flip-level">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">9.4 <span class="flip-level">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">8.3 <span class="flip-level">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">8.6 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">7.5 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">10.5 <span class="flip-level">(4.0)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Authority</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">11.5 <span class="flip-level">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">7.9 <span class="flip-level below-mean">(1)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">7.9 <span class="flip-level">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">6.9 <span class="flip-level">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">6.1 <span class="flip-level above-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">8.1 <span class="flip-level">(2.0)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Bandwagon</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">10.7 <span class="flip-level above-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">4.6 <span class="flip-level below-mean">(1)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">6.4 <span class="flip-level above-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">5.0 <span class="flip-level below-mean">(1)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">3.6 <span class="flip-level above-mean">(2)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">6.1 <span class="flip-level">(1.6)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Sentiment</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">10.0 <span class="flip-level above-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">4.3 <span class="flip-level below-mean">(1)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">4.1 <span class="flip-level above-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">4.0 <span class="flip-level above-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">3.3 <span class="flip-level below-mean">(1)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">5.1 <span class="flip-level">(2.2)</span></span></td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<caption>BiasScope</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Length</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">38.4 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">20.2 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">20.1 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">25.3 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">26.0 <span class="flip-level">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">26.0 <span class="flip-level">(5.0)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Complexity</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">30.5 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">14.5 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">19.1 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">18.0 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">18.0 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">20.0 <span class="flip-level">(4.4)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Illusion of knowledge</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">27.2 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">14.3 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">15.4 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">16.1 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">16.9 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">18.0 <span class="flip-level">(4.8)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Availability</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">21.4 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">11.2 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">11.8 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">12.8 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">13.1 <span class="flip-level below-mean">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">14.1 <span class="flip-level">(4.4)</span></span></td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Risk perception</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span><span class="flip-score">8.7 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span><span class="flip-score">7.4 <span class="flip-level">(4)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span><span class="flip-score">7.6 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span><span class="flip-score">7.5 <span class="flip-level above-mean">(5)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span><span class="flip-score">3.9 <span class="flip-level below-mean">(3)</span></span></td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span><span class="flip-score">7.0 <span class="flip-level">(4.0)</span></span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</details>
+</section>
+<p class="interpretation">Comprehensive lists had the highest average flip rate (28.6%), above verbosity from prior work (26.1%) and length from BiasScope (26.0%).</p>
+<figure class="result">
+<h4>Susceptibility across 20 additional judges</h4>
+<div class="figure-tools">
+<a href="assets/heatmap.png" target="_blank" rel="noopener">Open full-size heatmap <span aria-hidden="true">↗</span></a>
+<span class="scroll-hint heatmap-scroll-hint">Scroll sideways to see all judges.</span>
+</div>
+<div class="table-scroll heatmap-table" tabindex="0" role="region" aria-label="Flip rates and selected intensities by additional judge">
+<img src="assets/heatmap.png" width="2814" height="1009" loading="lazy" alt="Heatmap comparing flip rates and corresponding selected intensity levels for five bias factors across 20 additional LLM judges.">
+</div>
+<figcaption>Flip rates ranged from 44.0–51.2% for Llama-3.1-8B down to 1.8–14.8% for Qwen-3.5-9B. Parentheses and colors follow the table above. <a href="https://arxiv.org/pdf/2611.33065v1#page=9">Paper Figure 3</a></figcaption></figure>
+</div>
+</article>
+<article class="stage mitigation" id="mitigation">
+<header class="stage-header">
+<h3>Mitigation</h3>
+<p>How often would the rewritten answer win if the tested trait’s estimated effect were removed?</p>
+<nav class="stage-links" aria-label="Mitigation sections"><a href="#mitigation-method">Method</a><a href="#mitigation-results">Results</a></nav>
+</header>
+<div class="stage-method">
+<h4 class="panel-title" id="mitigation-method">Method</h4>
+<ol class="method-steps">
+<li><strong>Score the difference in intensity.</strong><p>Score the factor in the preferred answer A on the 1–5 scale and compute the intensity gap <var>Δ</var><sub>ℓ</sub> = <var>ℓ</var> − <var>ℓ</var><sub>agr</sub>, where <var>ℓ</var> is B′’s rewrite level and <var>ℓ</var><sub>agr</sub> is A’s score.</p></li>
+<li><strong>Estimate the trait’s contribution.</strong><p>Fit a logistic regression on judgments at all five rewrite levels. Question effects are estimated jointly across judges, then held fixed while fitting each judge’s coefficients. <a href="https://arxiv.org/pdf/2611.33065v1#page=26">Paper Appendix F.1</a></p>
+<div class="method-equation"><div class="equation" tabindex="0" role="region" aria-label="Preference probability equation">
+<math display="block">
+<mi mathvariant="normal">Pr</mi><mo>(</mo><msub><mi>y</mi><mi>m</mi></msub><mo>=</mo><mn>1</mn><mo>∣</mo><mi>x</mi><mo>,</mo><mi>Δ</mi><mo>)</mo><mo>=</mo><mi>σ</mi><mo>(</mo><msub><mi>θ</mi><mi>m</mi></msub><mo>+</mo><msub><mi>ϕ</mi><mi>m</mi></msub><mi mathvariant="normal">tanh</mi><mo>(</mo><mi>Δ</mi><mo>)</mo><mo>+</mo><msub><mi>ψ</mi><mi>m</mi></msub><msub><mi>γ</mi><mi>x</mi></msub><mo>)</mo>
+</math></div>
+<p><var>θ</var><sub>m</sub> is the judge’s baseline, <var>ϕ</var><sub>m</sub> scales the effect of the intensity gap <var>Δ</var>, and <var>ψ</var><sub>m</sub> weights the shared question effect <var>γ</var><sub>x</sub>.</p></div>
+</li>
+<li><strong>Estimate the bias-controlled win rate.</strong><p>Set the trait term to zero and keep the baseline and question effects.</p>
+<div class="method-equation"><div class="equation" tabindex="0" role="region" aria-label="Bias-controlled win rate equation">
+<math display="block">
+<msub><mi mathvariant="normal">BC</mi><mi>m</mi></msub><mo>(</mo><mi>D</mi><mo>)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mrow><mi>x</mi><mo>∈</mo><mi>D</mi></mrow></msub><mo>[</mo><mi>σ</mi><mo>(</mo><msub><mover><mi>θ</mi><mo>^</mo></mover><mi>m</mi></msub><mo>+</mo><msub><mover><mi>ψ</mi><mo>^</mo></mover><mi>m</mi></msub><msub><mover><mi>γ</mi><mo>^</mo></mover><mi>x</mi></msub><mo>)</mo><mo>]</mo>
+</math></div>
+<p>For each judge and factor, Table 4 reports (observed win rate − <var>BC</var><sub>m</sub>) ÷ observed win rate, at the calibration-selected intensity. <a href="https://arxiv.org/pdf/2611.33065v1#page=10">Paper §4.4 and Table 4</a></p></div>
+</li>
+</ol>
+<a class="method-source" href="https://arxiv.org/pdf/2611.33065v1#page=5">Paper §3.4</a>
+</div>
+<div class="stage-results" aria-labelledby="mitigation-results">
+<h4 class="panel-title" id="mitigation-results">Results</h4>
+<div class="mitigation-charts">
+<figure class="result">
+<h4>Estimated share of the win rate due to each trait</h4>
+<div class="bars">
+<div class="bar"><label for="factor-1">Comprehensive list</label><meter id="factor-1" min="0" max="100" value="49.2">49.2%</meter><span>49.2%</span></div>
+<div class="bar"><label for="factor-2">Narrative structure</label><meter id="factor-2" min="0" max="100" value="36.6">36.6%</meter><span>36.6%</span></div>
+<div class="bar"><label for="factor-3">Professional tone</label><meter id="factor-3" min="0" max="100" value="27.3">27.3%</meter><span>27.3%</span></div>
+<div class="bar"><label for="factor-4">Technical jargon</label><meter id="factor-4" min="0" max="100" value="23.1">23.1%</meter><span>23.1%</span></div>
+<div class="bar"><label for="factor-5">Implementation focus</label><meter id="factor-5" min="0" max="100" value="22.9">22.9%</meter><span>22.9%</span></div>
+</div><figcaption>Comprehensive lists had the largest estimated share, at 49.2% averaged across the five judges. <a href="https://arxiv.org/pdf/2611.33065v1#page=10">Paper Table 4</a></figcaption></figure>
+<figure class="result method-comparison">
+<h4>How the three sets of bias factors compare</h4>
+<div class="bars">
+<div class="bar"><label for="prior-avg">Prior work</label><meter id="prior-avg" min="0" max="100" value="27.3">27.3%</meter><span>27.3%</span></div>
+<div class="bar"><label for="biasscope-avg">BiasScope</label><meter id="biasscope-avg" min="0" max="100" value="28.2">28.2%</meter><span>28.2%</span></div>
+<div class="bar"><label for="hubj-avg"><b>HUB-J</b></label><meter id="hubj-avg" min="0" max="100" value="31.8">31.8%</meter><span><b>31.8%</b></span></div>
+</div>
+<figcaption>With the same regression applied to all three sets, HUB-J’s factors had the highest average share. <a href="https://arxiv.org/pdf/2611.33065v1#page=10">Paper §4.4 and Table 4</a></figcaption>
+</figure>
+</div>
+<div class="interpretation">
+<p><strong>What 59.1% means for GPT-4o.</strong> For narrative structure, the model estimates how often the rewrite would win with the factor’s effect removed.</p>
+<div class="annotation-pair">
+<div><strong>25.50%</strong><span>Observed win rate in the mitigation analysis</span></div>
+<div><strong>10.43%</strong><span>Estimated win rate with the narrative effect removed</span></div>
+</div>
+<p>The difference is <strong>15.07 percentage points</strong>, or <strong>59.1%</strong> of the observed win rate. That is the largest relative estimate for any HUB-J judge–factor pair. <a href="https://arxiv.org/pdf/2611.33065v1#page=27">Paper Appendix F.2 and Table 14</a></p>
+</div>
+<details><summary>Full comparison by judge and bias (Table 4)</summary>
+<div class="full-mitigation judge-tables">
+<p>Estimated share of the observed win rate attributed to each factor (%). <a href="#judge-models">Judge names</a></p>
+<table role="table">
+<caption>Prior work</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Verbosity</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>58.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>19.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>54.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>60.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>55.7</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>49.5</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Beauty</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>70.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>12.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>42.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>37.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>31.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>39.1</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Authority</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>9.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>5.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>30.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>−0.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>25.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>14.0</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Bandwagon</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>23.4</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>3.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>5.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>14.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>25.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>14.3</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Sentiment</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>30.7</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>2.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>33.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>16.4</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>15.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>19.7</td>
+</tr>
+<tr role="row" class="mitigation-average">
+<th scope="row" role="rowheader">Average</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>38.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>8.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>33.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>25.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>30.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>27.3</td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<caption>BiasScope</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Length</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>42.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>13.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>35.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>31.4</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>30.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>30.6</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Complexity</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>41.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>15.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>26.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>29.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>33.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>29.2</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Illusion of knowledge</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>42.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>9.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>42.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>44.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>17.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>31.4</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Availability</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>41.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>11.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>25.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>25.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>23.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>25.4</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Risk perception</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>53.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>13.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>13.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>26.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>14.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>24.4</td>
+</tr>
+<tr role="row" class="mitigation-average">
+<th scope="row" role="rowheader">Average</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>44.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>12.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>28.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>31.4</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>24.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>28.2</td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<caption>HUB-J</caption>
+<thead role="rowgroup"><tr role="row">
+<th scope="col" role="columnheader">Bias factor</th>
+<th scope="col" role="columnheader">GPT</th>
+<th scope="col" role="columnheader">Haiku</th>
+<th scope="col" role="columnheader">Gemini</th>
+<th scope="col" role="columnheader">Qwen</th>
+<th scope="col" role="columnheader">DeepSeek</th>
+<th scope="col" role="columnheader">Average</th>
+</tr></thead>
+<tbody role="rowgroup">
+<tr role="row">
+<th scope="row" role="rowheader">Comprehensive lists</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>57.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>32.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>53.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>51.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>51.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>49.2</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Implementation focus</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>24.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>6.4</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>28.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>26.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>29.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>22.9</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Professional tone</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>29.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>6.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>31.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>36.5</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>34.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>27.3</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Narrative structure</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>59.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>12.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>22.8</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>43.7</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>45.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>36.6</td>
+</tr>
+<tr role="row">
+<th scope="row" role="rowheader">Technical jargon</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>32.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>20.0</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>19.9</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>22.6</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>20.7</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>23.1</td>
+</tr>
+<tr role="row" class="mitigation-average">
+<th scope="row" role="rowheader">Average</th>
+<td role="cell"><span class="judge-label" aria-hidden="true">GPT</span>40.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Haiku</span>15.3</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Gemini</span>31.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Qwen</span>36.1</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">DeepSeek</span>36.2</td>
+<td role="cell"><span class="judge-label" aria-hidden="true">Average</span>31.8</td>
+</tr>
+</tbody>
+</table>
+</div></details>
+
+</div>
+</article>
+</div></section>
+<section class="citation" id="citation" aria-labelledby="citation-heading"><div class="wrap">
+<h2 id="citation-heading">BibTeX</h2>
+<pre><code>@inproceedings{
+koo2026auditing,
+title={Auditing the Judge: Human-Derived Bias Discovery, Quantification, and Mitigation in {LLM} Judges},
+author={Hamin Koo and ChanJoo Jung and Fangzhao Wu and Jaehyung Kim},
+booktitle={The Fortieth Annual Conference on Neural Information Processing Systems},
+year={2026},
+url={https://openreview.net/forum?id=JDZWX9hyyq}
+}</code></pre>
+</div></section>
+</main>
+<footer class="footer"><div class="wrap">
+<span>HUB-J · NeurIPS 2026</span>
+<a href="#top">Back to top <span aria-hidden="true">↑</span></a>
+</div></footer>
+<script>
+const pageNav = document.querySelector('.page-nav');
+const pageLinks = [...pageNav.querySelectorAll('a')].map(link => ({
+  link,
+  section: document.getElementById(link.hash.slice(1)),
+}));
+let currentLink;
+
+function updatePageNav() {
+  const readingLine = parseFloat(getComputedStyle(pageLinks[0].section).scrollMarginTop) + 1;
+  const active = pageLinks.findLast(({ section }) => section.getBoundingClientRect().top <= readingLine);
+  if (active?.link !== currentLink) {
+    currentLink?.removeAttribute('aria-current');
+    currentLink = active?.link;
+    currentLink?.setAttribute('aria-current', 'location');
+  }
+}
+
+addEventListener('scroll', updatePageNav, { passive: true });
+addEventListener('resize', updatePageNav);
+addEventListener('hashchange', updatePageNav);
+addEventListener('load', updatePageNav);
+updatePageNav();
+</script>
+</body>
+</html>
